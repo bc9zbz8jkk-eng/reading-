@@ -33,7 +33,8 @@ label{font-size:13px;color:var(--mut);font-weight:700;display:block;margin:10px 
 .pri{background:var(--ink);color:#fff}
 .pk{background:var(--pink);color:#fff}
 .ghost{background:transparent;color:var(--mut)}
-.cover{flex:none;border-radius:10px;display:flex;align-items:flex-end;padding:8px;font:700 11px/1.15 Comfortaa,sans-serif;color:#fff;overflow:hidden;word-break:break-word;box-shadow:0 4px 12px #3b335522}
+.cover{position:relative;flex:none;border-radius:10px;display:flex;align-items:flex-end;padding:8px;font:700 11px/1.15 Comfortaa,sans-serif;color:#fff;overflow:hidden;word-break:break-word;box-shadow:0 4px 12px #3b335522}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .bar{height:8px;background:var(--lav3);border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--pink);border-radius:4px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
@@ -182,16 +183,23 @@ const pct=b=>b.pages?Math.min(100,Math.round((b.cur||0)/b.pages*100)):0;
 function eta(b){const left=(b.pages||0)-(b.cur||0);if(left<=0)return'';if(isAudio(b))return`залишилось ≈ ${hm(left*60)}`;const sp=bookSpeed(b)||speed(sessions());return sp?`залишилось ${left} стор. ≈ ${hm(left/sp*3600)}`:`залишилось ${left} стор.`}
 function top(arr){const m={};for(const x of arr)if(x)m[x]=(m[x]||0)+1;return Object.entries(m).sort((a,b)=>b[1]-a[1])}
 
+/* ---------- open library ---------- */
+const OLF='title,author_name,cover_i,number_of_pages_median,first_publish_year';
+async function olGet(path){const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);try{const r=await fetch('https://openlibrary.org'+path,{signal:c.signal});if(!r.ok)throw new Error('http');return await r.json()}finally{clearTimeout(t)}}
+const olMap=w=>({title:String(w.title||''),author:String((w.author_name||[])[0]||''),coverId:Math.floor(+w.cover_i)||0,pages:Math.floor(+w.number_of_pages_median)||0,year:Math.floor(+w.first_publish_year)||0});
+let olRes=[];
+document.addEventListener('error',e=>{if(e.target&&e.target.tagName==='IMG')e.target.remove()},true);
+
 /* ---------- ui helpers ---------- */
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2600)}
-const cover=(b,w,h,fs)=>`<div class="cover" style="${w?`width:${w}px;height:${h}px;`:''}background:${esc(b.color||COL[0])};${fs?'font-size:'+fs+'px':''}">${esc(b.title)}</div>`;
+const cover=(b,w,h,fs)=>`<div class="cover" style="${w?`width:${w}px;height:${h}px;`:''}background:${esc(b.color||COL[0])};${fs?'font-size:'+fs+'px':''}">${esc(b.title)}${b.coverId?`<img src="https://covers.openlibrary.org/b/id/${Math.floor(+b.coverId)}-M.jpg" alt="" loading="lazy">`:''}</div>`;
 const hbars=(list,unit='')=>{const mx=Math.max(1,...list.map(x=>x[1]));return list.map(([k,v])=>`<div class="hbar"><span>${esc(k)}</span><div><i style="width:${v/mx*100}%"></i></div><b>${esc(Math.round(v))}${unit}</b></div>`).join('')};
 const cols=(list,nowIdx)=>{const mx=Math.max(1,...list.map(x=>x[1]));return`<div class="cols" style="grid-template-columns:repeat(${list.length},minmax(0,1fr))">${list.map(([l,v],i)=>`<div>${v?Math.round(v):''}<i class="${i===nowIdx?'now':''}" style="height:${v/mx*80}px"></i>${esc(l)}</div>`).join('')}</div>`};
 function openOv(html){$('ovb').innerHTML=html;$('ov').hidden=false;$('ov').scrollTop=0}
 function closeOv(){$('ov').hidden=true;$('ovb').innerHTML='';ovState=null;render()}
 function openDlg(html){$('dlgb').innerHTML=html;$('dlg').hidden=false}
 function closeDlg(){$('dlg').hidden=true;$('dlgb').innerHTML=''}
-let tab='home',libF='all',libQ='',libSort='recent',libView='grid',statP='month',calM=null,ovState=null,popular=null,popBusy=false;
+let tab='home',libF='all',libQ='',libSort='recent',libView='grid',statP='month',calM=null,ovState=null,popular=null,popBusy=false,popKind='ua',popQ='',popErr='';
 
 /* ---------- tabs ---------- */
 function renderTabs(){
@@ -239,12 +247,12 @@ function renderLib(){
 /* ---------- BOOK FORM ---------- */
 function bookForm(b){
   const n=!b;b=b||{format:'paper',status:'reading',start:ymd(new Date()),tropes:[],color:COL[books().length%COL.length]};
-  ovState={type:'form',id:b.id||null,color:b.color};
+  ovState={type:'form',id:b.id||null,color:b.color,coverId:b.coverId||0};
   openOv(`<div class="hd"><button class="x" data-close aria-label="Закрити">✕ Закрити</button><h2 style="font-size:20px">${n?'Нова книга':'Редагування'}</h2><span></span></div>
   <form id="bf" class="card">
   <label for="fT">Назва</label><input id="fT" required value="${esc(b.title)}">
   <label for="fA">Автор</label><input id="fA" value="${esc(b.author)}">
-  <div id="aiBox"></div>
+  <div id="aiBox"><button type="button" id="olFind" style="margin-top:10px;width:100%">Знайти книгу в базі</button><p class="note" style="margin:4px 0 0">Введіть назву (краще мовою оригіналу або англійською), і ми підтягнемо автора, сторінки та обкладинку.</p></div>
   <label for="fF">Формат</label><select id="fF">${Object.entries(FMT).map(([k,l])=>`<option value="${k}" ${b.format===k?'selected':''}>${l}</option>`).join('')}</select>
   <div class="row"><div style="flex:1"><label for="fP" id="fPl">${b.format==='audio'?'Тривалість, хв':'Сторінок'}</label><input id="fP" type="number" min="1" inputmode="numeric" value="${esc(b.pages)}"></div><div style="flex:1"><label for="fC" id="fCl">${b.format==='audio'?'Прослухано, хв':'Зараз на сторінці'}</label><input id="fC" type="number" min="0" inputmode="numeric" value="${esc(b.cur||0)}"></div></div>
   <label for="fS">Статус</label><select id="fS">${Object.entries(ST).map(([k,l])=>`<option value="${k}" ${b.status===k?'selected':''}>${l}</option>`).join('')}</select>
@@ -256,11 +264,10 @@ function bookForm(b){
   <label>Колір обкладинки</label><div class="row" style="flex-wrap:wrap" id="cols">${COL.map(c=>`<button type="button" data-col="${c}" aria-label="Колір" style="width:40px;height:40px;min-height:0;padding:0;border-radius:12px;background:${c};${c===b.color?'outline:3px solid var(--ink);outline-offset:2px':''}"></button>`).join('')}</div>
   <button class="pri" style="width:100%;margin-top:18px">${n?'Додати книгу':'Зберегти'}</button>
   </form>`);
-  sampleReady.then(s=>{if(s&&ovState&&ovState.type==='form'&&$('aiBox'))$('aiBox').innerHTML='<button type="button" id="aiFill" style="margin-top:10px;width:100%">✦ Заповнити дані про книгу автоматично</button><p class="note" style="margin:4px 0 0">Введіть назву, і Claude підкаже автора, кількість сторінок, жанр і країну.</p>'});
 }
 function submitForm(){
   const id=ovState.id||'b'+uid(),old=S.books[id]||{sessions:[],notes:[],scales:{},added:Date.now()};
-  const b={...old,id,title:$('fT').value.trim(),author:$('fA').value.trim(),format:$('fF').value,pages:Math.max(0,+$('fP').value||0),cur:Math.max(0,+$('fC').value||0),status:$('fS').value,genre:$('fG').value.trim(),tropes:$('fTr').value.split(',').map(x=>x.trim()).filter(Boolean),country:$('fK').value.trim(),start:$('fD1').value,end:$('fD2').value,color:ovState.color||COL[0],touched:Date.now()};
+  const b={...old,id,title:$('fT').value.trim(),author:$('fA').value.trim(),format:$('fF').value,pages:Math.max(0,+$('fP').value||0),cur:Math.max(0,+$('fC').value||0),status:$('fS').value,genre:$('fG').value.trim(),tropes:$('fTr').value.split(',').map(x=>x.trim()).filter(Boolean),country:$('fK').value.trim(),start:$('fD1').value,end:$('fD2').value,color:ovState.color||COL[0],coverId:ovState.coverId||0,touched:Date.now()};
   if(!b.title)return;
   if(b.status==='done'&&!b.end)b.end=ymd(new Date());
   if(b.status==='done'&&b.pages&&b.cur<b.pages)b.cur=b.pages;
@@ -268,10 +275,23 @@ function submitForm(){
   if(b.status==='reading'){S.set.cur=id;saveSet()}
   toast(ovState.id?'Збережено':'Книгу додано');bookView(id);
 }
+async function olFind(){
+  const t=$('fT').value.trim();if(!t){toast('Спершу введіть назву');return}
+  const box=$('aiBox');box.innerHTML='<p class="note" style="margin:10px 0 0">Шукаю…</p>';
+  try{
+    const d=await olGet('/search.json?limit=6&fields='+OLF+'&q='+encodeURIComponent((t+' '+$('fA').value).trim()));
+    olRes=(d.docs||[]).map(olMap).filter(x=>x.title);
+    box.innerHTML=olRes.length?'<p class="note" style="margin:10px 0 4px">Оберіть свою книгу:</p>'+olRes.map((x,i)=>`<button type="button" data-pick="${i}" style="display:flex;gap:10px;align-items:center;width:100%;background:#fff;border:1.5px solid #e3d8f0;text-align:start;padding:8px;margin-bottom:6px">${cover(x,40,58,7)}<span style="flex:1"><b>${esc(x.title)}</b><br><span class="note">${esc(x.author)}${x.year?' · '+x.year:''}${x.pages?' · '+x.pages+' стор.':''}</span></span></button>`).join(''):'<p class="note" style="margin:10px 0 0">Нічого не знайдено. Спробуйте назву англійською або заповніть вручну.</p><button type="button" id="olFind" style="width:100%">Шукати ще раз</button>';
+  }catch(e){
+    const s=await sampleReady;
+    if(s){box.innerHTML='<button type="button" id="aiFill" style="margin-top:10px;width:100%">Заповнити через Claude</button>';aiFill()}
+    else box.innerHTML='<p class="note" style="margin:10px 0 0">База книг зараз недоступна. Перевірте інтернет або заповніть вручну.</p><button type="button" id="olFind" style="width:100%">Спробувати ще раз</button>';
+  }
+}
 async function aiFill(){
   const t=$('fT').value.trim();if(!t){toast('Спершу введіть назву');return}
   const s=await sampleReady;if(!s)return;
-  const btn=$('aiFill');btn.disabled=true;btn.textContent='Шукаю…';
+  const btn=$('aiFill');if(!btn)return;btn.disabled=true;btn.textContent='Шукаю…';
   try{
     const r=await s.json(`Ти довідник з книжок. Знайди книгу за назвою "${t}"${$('fA').value?` автора "${$('fA').value}"`:''}. Відповідай лише JSON: {"title": назва українською, "author": ім'я автора українською, "pages": типова кількість сторінок (число), "genre": один із ${JSON.stringify(GENRES)}, "country": країна автора українською, "tropes": до 4 відомих тропів англійською з цього списку або подібних ${JSON.stringify(TROPES)}}. Якщо не впевнений у полі — порожній рядок або 0.`,{modelTier:'quick'});
     if(r&&typeof r==='object'){
@@ -427,20 +447,55 @@ function showDay(k){
 }
 
 /* ---------- POPULAR ---------- */
+const UA_TOP=[
+ ['Гра в кота і мишу. Книга 1: Переслідування Аделіни','Х. Д. Карлтон','Романтика','Dark romance, №1 серед молоді'],
+ ['Тією горою є ви','Бріанна Вест','Саморозвиток','Про самосаботаж і як його подолати'],
+ ['Стіни в моїй голові','Володимир Станчишин','Психологія','Найпопулярніший український автор року'],
+ ['Людина в пошуках справжнього сенсу','Віктор Франкл','Психологія','Класика про сенс життя'],
+ ['Гра в кота і мишу. Книга 2: Полювання на Аделіну','Х. Д. Карлтон','Романтика','Продовження хіта'],
+ ['Хірург. Книга 1','Тесс Ґеррітсен','Трилер','Медичний трилер'],
+ ['Якби він був зі мною','Лора Новлін','Young Adult','Емоційна історія кохання'],
+ ['Атомні звички','Джеймс Клір','Саморозвиток','Як змінювати звички маленькими кроками'],
+ ['Іди туди, де страшно','Джим Ловлесс','Саморозвиток','Про сміливість і страхи'],
+ ['Тисяча пам’ятних поцілунків','Тіллі Коул','Романтика','Роман, на якому плачуть'],
+].map(([title,author,genre,why])=>({title,author,genre,why,coverId:0,pages:0,year:0}));
+
 function renderPop(){
-  return`<div class="hd"><div><h1>Популярне</h1><p class="note" style="margin:0">Що зараз читають у світі</p></div></div>
-  <div class="card"><label for="popG" style="margin-top:0">Жанр або троп (за бажанням)</label><input id="popG" list="dlG2" placeholder="Наприклад, романтичне фентезі"><datalist id="dlG2">${GENRES.map(g=>`<option value="${esc(g)}">`).join('')}</datalist><button class="pk" id="popGo" style="width:100%;margin-top:12px" ${popBusy?'disabled':''}>${popBusy?'Шукаю популярні книги…':'Показати популярні книги'}</button><p class="note" id="popNote" style="margin:8px 0 0">Добірку знаходить Claude в інтернеті, тому вона завжди свіжа.</p></div>
-  <div id="popList">${popular?popular.map((p,i)=>`<div class="card row" style="align-items:flex-start;gap:14px"><div class="cover" style="width:56px;height:82px;font-size:9px;background:${COL[i%COL.length]}">${esc(p.title)}</div><div style="flex:1"><b>${esc(p.title)}</b><div class="note">${esc(p.author)}${p.genre?' · '+esc(p.genre):''}</div><p style="margin:6px 0;font-size:14px">${esc(p.why)}</p><button data-want="${i}" style="min-height:38px;font-size:14px">${books().some(b=>b.title===p.title)?'✓ У бібліотеці':'+ У бажанки'}</button></div></div>`).join(''):''}</div>`;
+  if(popular===null&&!popBusy&&!popErr)setTimeout(()=>loadPopular('ua'),0);
+  const K=[['ua','в Україні'],['weekly','тиждень'],['monthly','місяць'],['yearly','рік']];
+  const has=t=>books().some(b=>b.title.toLowerCase()===t.toLowerCase());
+  return`<div class="hd"><div><h1>Популярне</h1><p class="note" style="margin:0">Що зараз читають і шукають читачі</p></div></div>
+  <form id="popF" class="row" style="margin-bottom:12px"><input id="popQ" type="search" placeholder="Пошук: назва, автор, жанр" value="${esc(popQ)}" aria-label="Пошук книг"><button class="pk" style="flex:none">Знайти</button></form>
+  <div class="chips">${K.map(([k,l])=>`<button class="chip ${popKind===k?'on':''}" data-pk="${k}">${k==='ua'?'В Україні':'Світ за '+l}</button>`).join('')}${popKind==='search'?'<button class="chip on">Результати пошуку</button>':''}</div>
+  ${popBusy?'<div class="card empty"><p class="note">Завантажую книги…</p></div>':
+  popErr?`<div class="card empty"><p class="note">${esc(popErr)}</p><button data-pk="${esc(popKind==='search'?'weekly':popKind)}">Спробувати ще раз</button></div>`:
+  popular&&popular.length?popular.map((p,i)=>`<div class="card row" style="align-items:flex-start;gap:14px">${cover({...p,color:COL[i%COL.length]},64,94,9)}<div style="flex:1"><b>${esc(p.title)}</b><div class="note">${esc(p.author)}${p.year?' · '+p.year:''}${p.pages?' · '+p.pages+' стор.':''}</div>${p.why?`<p style="margin:6px 0;font-size:14px">${esc(p.why)}</p>`:''}${has(p.title)?'<p class="note" style="margin:8px 0 0">✓ Уже у вашій бібліотеці</p>':`<div class="row" style="margin-top:8px;flex-wrap:wrap"><button data-want="${i}" style="min-height:38px;font-size:14px">+ У бажанки</button><button data-readnow="${i}" style="min-height:38px;font-size:14px">Читаю</button></div>`}</div></div>`).join(''):
+  popular?'<div class="card empty"><p class="note">Нічого не знайдено. Спробуйте інший запит, наприклад англійською.</p></div>':''}
+  <p class="note" style="text-align:center">${popKind==='ua'?'Топ-10 книжок, які найчастіше купують за програмою єКнига (Дія, травень 2026).':'Дані з відкритої бази Open Library. Назви переважно мовою оригіналу.'}</p>`;
 }
-async function loadPopular(){
-  const s=await sampleReady;if(!s){toast('Пошук недоступний у цьому перегляді');return}
-  popBusy=true;render();const g=$('popG')?.value?.trim()||'';
+async function loadPopular(kind){
+  popKind=kind;popErr='';
+  if(kind==='ua'){popular=UA_TOP;popBusy=false;if(tab==='pop')render();return}
+  popBusy=true;if(tab==='pop')render();
   try{
-    const lim=await s.limits().catch(()=>({}));
-    const r=await s.json(`Знайди 10 книг, які найпопулярніші серед читачів прямо зараз (BookTok, Goodreads, бестселери, книжкові спільноти)${g?`, у жанрі або з тропом: "${g}"`:''}. Відповідай лише JSON-масивом: [{"title": назва українською (як видано в Україні, якщо є), "author": автор українською, "genre": жанр українською, "why": одне коротке речення українською, чому її читають}].`,{modelTier:'default',webSearch:!!lim.webSearch});
-    popular=Array.isArray(r)?r.slice(0,12).map(x=>({title:String(x.title||''),author:String(x.author||''),genre:String(x.genre||''),why:String(x.why||'')})).filter(x=>x.title):[];
-  }catch(e){toast(e&&e.code==='rate_limited'?'Забагато запитів, спробуйте пізніше':'Не вдалося завантажити добірку')}
-  popBusy=false;render();
+    if(kind==='search'){const d=await olGet('/search.json?limit=20&fields='+OLF+'&q='+encodeURIComponent(popQ));popular=(d.docs||[]).map(olMap).filter(x=>x.title)}
+    else{const d=await olGet(`/trending/${kind}.json?limit=24`);popular=(d.works||[]).map(olMap).filter(x=>x.title)}
+  }catch(e){
+    const s=await sampleReady;
+    if(s){try{
+      const lim=await s.limits().catch(()=>({}));
+      const r=await s.json(`Знайди 10 книг, які найпопулярніші серед читачів прямо зараз${kind==='search'&&popQ?`, на тему або в жанрі: "${popQ}"`:''}. Відповідай лише JSON-масивом: [{"title": назва українською, "author": автор українською, "why": одне коротке речення українською, чому її читають}].`,{modelTier:'default',webSearch:!!lim.webSearch});
+      popular=Array.isArray(r)?r.slice(0,12).map(x=>({title:String(x.title||''),author:String(x.author||''),why:String(x.why||''),coverId:0,pages:0,year:0})).filter(x=>x.title):[];
+    }catch(e2){popular=null;popErr='Не вдалося завантажити добірку. Спробуйте пізніше.'}}
+    else{popular=null;popErr='Немає зв’язку з базою книг. Перевірте інтернет і спробуйте ще раз.'}
+  }
+  popBusy=false;if(tab==='pop')render();
+}
+function addFromPop(i,status){
+  const p=popular&&popular[i];if(!p||books().some(b=>b.title.toLowerCase()===p.title.toLowerCase()))return;
+  const b={id:'b'+uid(),title:p.title,author:p.author,genre:p.genre||'',format:'paper',pages:p.pages||0,cur:0,status,tropes:[],country:'',coverId:p.coverId||0,color:COL[i%COL.length],start:status==='reading'?ymd(new Date()):'',sessions:[],notes:[],scales:{},added:Date.now(),touched:Date.now()};
+  S.books[b.id]=b;saveBook(b);
+  if(status==='reading'){S.set.cur=b.id;saveSet();toast('Додано в «Читаю». Перевірте кількість сторінок');bookForm(b)}else{toast('Додано в бажанки');render()}
 }
 
 /* ---------- dialogs ---------- */
@@ -509,7 +564,10 @@ document.addEventListener('click',e=>{
   if(d.delnote){const b=S.books[ovState.id];b.notes=b.notes.filter(n=>n.id!==d.delnote);touch(b);const y=$('ov').scrollTop;bookView(b.id);$('ov').scrollTop=y;return}
   if(d.delsess){const b=S.books[ovState.id];return confirmDlg('Видалити цю сесію?','Видалити',()=>{b.sessions=b.sessions.filter(s=>s.id!==d.delsess);touch(b);bookView(b.id)})}
   if(d.delbook){const id=d.delbook;return confirmDlg(`Видалити «${S.books[id].title}» разом із сесіями й нотатками?`,'Видалити',()=>{delete S.books[id];if(S.set.timer&&S.set.timer.bookId===id){S.set.timer=null;saveSet()}put(id,null);closeOv();toast('Книгу видалено')})}
-  if(d.want!==undefined){const p=popular[+d.want];if(!p||books().some(b=>b.title===p.title))return;const b={id:'b'+uid(),title:p.title,author:p.author,genre:p.genre,format:'paper',pages:0,cur:0,status:'want',tropes:[],country:'',color:COL[+d.want%COL.length],sessions:[],notes:[],scales:{},added:Date.now(),touched:Date.now()};S.books[b.id]=b;saveBook(b);toast('Додано в бажанки');return render()}
+  if(d.want!==undefined)return addFromPop(+d.want,'want');
+  if(d.readnow!==undefined)return addFromPop(+d.readnow,'reading');
+  if(d.pk)return loadPopular(d.pk);
+  if(d.pick!==undefined){const x=olRes[+d.pick];if(!x)return;$('fT').value=x.title;if(x.author)$('fA').value=x.author;if(x.pages&&$('fF').value!=='audio')$('fP').value=x.pages;ovState.coverId=x.coverId;$('aiBox').innerHTML='<p class="note" style="margin:10px 0 0">✓ Книгу обрано. Додайте жанр, тропи й країну та збережіть.</p>';return}
   switch(t.id){
     case'tGo':return timerGo();
     case'tStop':return timerStop();
@@ -522,10 +580,10 @@ document.addEventListener('click',e=>{
     case'bkCopy':{const txt=JSON.stringify({v:1,books:S.books,set:{...S.set,timer:null}});navigator.clipboard.writeText(txt).then(()=>toast('Скопійовано')).catch(()=>{$('bkIn').value=txt;$('bkIn').select();toast('Виділіть текст і скопіюйте вручну')});return}
     case'bkLoad':{try{const o=JSON.parse($('bkIn').value);if(!o||typeof o.books!=='object')throw 0;for(const b of Object.values(o.books)){if(b&&b.id&&b.title){S.books[b.id]=b;saveBook(b)}}if(o.set){S.set={...S.set,...o.set,timer:S.set.timer};saveSet()}closeDlg();toast('Бібліотеку відновлено');render()}catch(err){toast('Не вдалося прочитати копію')}return}
     case'aiFill':return aiFill();
-    case'popGo':return loadPopular();
+    case'olFind':return olFind();
   }
 });
-document.addEventListener('submit',e=>{if(e.target.id==='bf'){e.preventDefault();submitForm()}});
+document.addEventListener('submit',e=>{if(e.target.id==='bf'){e.preventDefault();submitForm()}if(e.target.id==='popF'){e.preventDefault();popQ=$('popQ').value.trim();if(popQ)loadPopular('search')}});
 document.addEventListener('input',e=>{if(e.target.id==='libQ'){libQ=e.target.value;const p=e.target.selectionStart;render();const i=$('libQ');i.focus();i.setSelectionRange(p,p)}});
 document.addEventListener('change',e=>{
   const id=e.target.id;
