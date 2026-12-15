@@ -20,6 +20,7 @@ button{min-height:44px;border:0;border-radius:14px;padding:0 16px;font-weight:70
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--lav);outline-offset:2px}
 input,select,textarea{min-height:46px;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card)}
 textarea{min-height:90px;resize:vertical}
+input[type=checkbox]{accent-color:#e89ab4}
 label{font-size:13px;color:var(--mut);font-weight:700;display:block;margin:10px 0 4px}
 .note{font-size:13px;color:var(--mut)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -413,23 +414,51 @@ function timerView(id){
   const t=S.set.timer;
   openOv(`<div class="hd"><h2 style="font-size:22px">Таймер читання</h2><button class="x" data-close aria-label="Закрити">✕</button></div>
   <div class="card row" style="gap:14px">${cover(b,60,88,9)}<div style="flex:1"><b>${esc(b.title)}</b><div class="note">${esc(b.author)} · ${FMT[b.format]}</div><div class="bar" style="margin:6px 0"><i style="width:${pct(b)}%"></i></div><span class="note">${progressTxt(b)}</span></div></div>
-  <div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" style="stroke:var(--lav3)" stroke-width="9"/><circle id="tArc" cx="60" cy="60" r="52" fill="none" stroke="#b79ae0" stroke-width="9" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg><div><div class="clock" id="tClock">${clk(elapsed())}</div><div class="note" id="tLab">ціль дня: ${S.set.daily} хв</div></div></div>
+  <div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" style="stroke:var(--lav3)" stroke-width="9"/><circle id="tArc" cx="60" cy="60" r="52" fill="none" stroke="#b79ae0" stroke-width="9" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg><div><div class="clock" id="tClock">${t&&t.goal?clk(Math.max(0,t.goal-elapsed())):!t&&S.set.tgoal?clk(S.set.tgoal):clk(elapsed())}</div><div class="note" id="tLab">${(t&&t.goal)||(!t&&S.set.tgoal)?'сесія '+Math.round(((t&&t.goal)||S.set.tgoal)/60)+' хв':'ціль дня: '+S.set.daily+' хв'}</div></div></div>
   <div class="row"><button id="tGo" class="${t&&t.run?'':'pk'}" style="flex:1">${!t?'Старт':t.run?'Пауза':'Продовжити'}</button>${t?'<button id="tStop" class="pri" style="flex:1">Завершити</button>':''}</div>
   ${t?`<div class="row" style="margin-top:10px"><button id="tCh" style="flex:1">+1 розділ («ще один!»)</button><b id="tChN" style="min-width:4.5em;text-align:center">${t.ch||0} розд.</b></div>`:''}
-  <div class="card" style="margin-top:16px"><p class="sec">Звуки для читання</p><div class="chips" style="margin:0">${[['off','Тиша'],['rain','Дощ'],['fire','Камін'],['sea','Море']].map(([k,l])=>`<button class="chip ${sndKind===k?'on':''}" data-snd="${k}">${l}</button>`).join('')}</div><p class="note" style="margin:10px 0 6px">Таймер сну: вимкне звук і поставить читання на паузу</p><div class="chips" style="margin:0">${[0,15,30,45].map(m=>`<button class="chip ${sleepMin===m?'on':''}" data-sleep="${m}">${m?m+' хв':'Ні'}</button>`).join('')}</div></div>
-  <div class="card"><p class="sec">Додати нотатку чи цитату</p><button type="button" data-ocr="tNote" style="width:100%;margin-bottom:8px">Текст із фото сторінки</button><p class="note" id="ocrNote" style="margin:0 0 6px"></p><textarea id="tNote" placeholder="Цікава думка…"></textarea><div class="row" style="margin-top:8px"><input id="tPg" type="number" inputmode="numeric" placeholder="${isAudio(b)?'Хвилина':'Сторінка'}" style="width:110px" aria-label="Сторінка"><label class="row" style="margin:0;flex:1;font-size:14px;color:var(--ink)"><input id="tQ" type="checkbox" style="width:22px;min-height:22px"> це цитата</label><button id="tSaveN">Зберегти</button></div></div>`);
+  <div class="card" style="margin-top:16px"><p class="sec">Таймер сесії</p><div class="chips" style="margin:0">${[[0,'Без ліміту'],[900,'15 хв'],[1200,'20 хв'],[1800,'30 хв'],[2700,'45 хв'],[3600,'60 хв']].map(([v,l])=>`<button class="chip ${((t?t.goal:S.set.tgoal)||0)===v?'on':''}" data-tgoal="${v}">${l}</button>`).join('')}<button class="chip ${[0,900,1200,1800,2700,3600].includes((t?t.goal:S.set.tgoal)||0)?'':'on'}" data-tgoal="c">Свій</button></div>${t?'<div class="row" style="margin-top:10px"><button data-tadj="-300" style="flex:1">−5</button><button data-tadj="-60" style="flex:1">−1</button><button data-tadj="60" style="flex:1">+1</button><button data-tadj="300" style="flex:1">+5</button></div><p class="note" style="margin:6px 0 0">Хвилини: −5, −1, +1, +5. Забули вчасно ввімкнути чи вимкнути? Підправте прочитаний час.</p>':''}</div>
+  <div class="card"><p class="sec">Під час читання</p><div class="chips" style="margin:0 0 10px">${[['note','Нотатка'],['quote','Цитата'],['char','Герой'],['word','Слово']].map(([k,l])=>`<button class="chip ${tAdd===k?'on':''}" data-tadd="${k}">${l}</button>`).join('')}</div><div id="taddBox">${taddForm(b)}</div></div>
+  ${readLists(b)}
+  <div class="card"><p class="sec">Звуки для читання</p><div class="chips" style="margin:0">${[['off','Тиша'],['rain','Дощ'],['fire','Камін'],['sea','Море']].map(([k,l])=>`<button class="chip ${sndKind===k?'on':''}" data-snd="${k}">${l}</button>`).join('')}</div><p class="note" style="margin:10px 0 6px">Таймер сну: вимкне звук і поставить читання на паузу</p><div class="chips" style="margin:0">${[0,15,30,45].map(m=>`<button class="chip ${sleepMin===m?'on':''}" data-sleep="${m}">${m?m+' хв':'Ні'}</button>`).join('')}</div></div>`);
   tick();
 }
 function tick(){
+  const t=S.set.timer,e=elapsed();
+  if(t&&t.goal&&!t.goalDone&&e>=t.goal){goalReached();return}
   if(!ovState||ovState.type!=='timer'||!$('tClock'))return;
-  const e=elapsed();$('tClock').textContent=clk(e);
+  if(t&&t.goal){const left=Math.max(0,t.goal-e);$('tClock').textContent=clk(left);$('tArc').style.strokeDashoffset=326.7*(1-Math.min(1,e/t.goal));$('tLab').textContent=`залишилось · сесія ${Math.round(t.goal/60)} хв`;return}
+  $('tClock').textContent=clk(e);
   const tot=dayMin(Date.now())+e/60;$('tArc').style.strokeDashoffset=326.7*(1-Math.min(1,tot/(S.set.daily||1)));
   $('tLab').textContent=`сьогодні ${Math.round(tot)} з ${S.set.daily} хв`;
 }
 setInterval(()=>{if(S.set.timer&&S.set.timer.run)tick()},1000);
+function chime(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume();[[660,0],[880,.28],[1046,.56]].forEach(([f,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,AC.currentTime+d);g.gain.linearRampToValueAtTime(.25,AC.currentTime+d+.03);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d+1.1);o.connect(g);g.connect(AC.destination);o.start(AC.currentTime+d);o.stop(AC.currentTime+d+1.2)})}catch(e){}try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+function goalReached(){
+  const t=S.set.timer;if(!t)return;t.goalDone=true;if(t.run){t.acc+=(Date.now()-t.at)/1000;t.run=false}saveSet();stopSnd();chime();
+  const b=S.books[t.bookId];if(ovState&&ovState.type==='timer')timerView(t.bookId);else if(b)timerView(b.id);
+  openDlg(`<div style="text-align:center">${catSvg(100,'happy',catLvl(),S.set.wear)}<h3 style="font-size:22px;margin:6px 0">Час вийшов!</h3><p class="note">Ви читали ${hm(elapsed())}. Завершимо сесію чи ще трохи?</p><div class="row" style="margin-top:14px"><button id="gMore" style="flex:1">Ще 10 хв</button><button class="pk" id="gEnd" style="flex:1">Завершити</button></div></div>`);
+}
+function goalDlg(){openDlg(`<h3 style="font-size:22px">Свій таймер</h3><label for="gMin">Скільки хвилин читатимете?</label><input id="gMin" type="number" min="1" max="600" inputmode="numeric" value="${Math.round(((S.set.timer&&S.set.timer.goal)||S.set.tgoal||1500)/60)}"><div class="row" style="margin-top:16px"><button data-dlgclose style="flex:1">Скасувати</button><button class="pk" id="gSet" style="flex:1">Поставити</button></div>`)}
+function setGoal(sec){const t=S.set.timer;S.set.tgoal=sec;if(t){t.goal=sec;t.goalDone=false}saveSet();if(ovState&&ovState.type==='timer'){const y=$('ov').scrollTop;timerView(ovState.id);$('ov').scrollTop=y}}
+let tAdd='note';
+function taddForm(b){
+  if(tAdd==='char')return`<div class="row"><input id="tHN" placeholder="Ім’я героя" aria-label="Ім’я героя" style="flex:1"><input id="tHD" placeholder="Хто це?" aria-label="Хто це" style="flex:1.4"></div><button id="tSaveC" style="width:100%;margin-top:8px">Додати героя</button>`;
+  if(tAdd==='word')return`<div class="row"><input id="tWW" placeholder="Слово" aria-label="Слово" style="flex:1"><input id="tWM" placeholder="Значення" aria-label="Значення" style="flex:1.4"></div><button id="tSaveW" style="width:100%;margin-top:8px">Додати слово</button>`;
+  return`<button type="button" data-ocr="tNote" style="width:100%;margin-bottom:8px">Текст із фото сторінки</button><p class="note" id="ocrNote" style="margin:0 0 6px"></p><textarea id="tNote" placeholder="${tAdd==='quote'?'Цитата, що зачепила…':'Цікава думка…'}"></textarea><div class="row" style="margin-top:8px"><input id="tPg" type="number" inputmode="numeric" placeholder="${isAudio(b)?'Хвилина':'Сторінка'}" style="flex:1" aria-label="Сторінка"><button id="tSaveN" class="pk" style="flex:1">Зберегти ${tAdd==='quote'?'цитату':'нотатку'}</button></div>`;
+}
+function readLists(b){
+  const C=b.chars||[],W=b.words||[],N=[...(b.notes||[])].sort((a,c)=>c.at-a.at);
+  const det=(t,n,inner,id)=>`<details class="card" id="${id}"><summary style="font-weight:800;cursor:pointer;min-height:28px">${t} · ${n}</summary>${n?inner:'<p class="note" style="margin:8px 0 0">Поки порожньо.</p>'}</details>`;
+  return det('Герої книги',C.length,C.map(c=>`<div class="li"><div><b>${esc(c.name)}</b><div class="note">${esc(c.note)}</div></div></div>`).join(''),'dC')
+    +det('Словничок',W.length,W.map(w=>`<div class="li"><div><b>${esc(w.w)}</b><div class="note">${esc(w.m)}</div></div></div>`).join(''),'dW')
+    +det('Нотатки й цитати',N.length,N.slice(0,15).map(n=>`<div class="li"><div style="white-space:pre-wrap">${n.quote?'«'+esc(n.text)+'»':esc(n.text)}<div class="note">${n.page?'стор. '+esc(n.page):''}</div></div></div>`).join(''),'dN');
+}
+function rtv(openId){const y=$('ov').scrollTop;timerView(ovState.id);$('ov').scrollTop=y;if(openId&&$(openId))$(openId).open=true}
 function timerGo(){
   const t=S.set.timer,id=ovState.id;
-  if(!t)S.set.timer={bookId:id,acc:0,at:Date.now(),run:true};
+  try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}
+  if(!t)S.set.timer={bookId:id,acc:0,at:Date.now(),run:true,goal:S.set.tgoal||0};
   else if(t.run){t.acc+=(Date.now()-t.at)/1000;t.run=false}
   else{t.at=Date.now();t.run=true}
   saveSet();timerView(id);
@@ -1350,6 +1379,9 @@ document.addEventListener('click',e=>{
   if(d.timer)return timerView(d.timer);
   if('add' in d)return bookForm();
   if('wheel' in d)return wheelView();
+  if(d.tadd){tAdd=d.tadd;document.querySelectorAll('[data-tadd]').forEach(x=>x.classList.toggle('on',x.dataset.tadd===tAdd));$('taddBox').innerHTML=taddForm(S.books[ovState.id]);return}
+  if(d.tgoal!==undefined){if(d.tgoal==='c')return goalDlg();return setGoal(+d.tgoal)}
+  if(d.tadj){const t=S.set.timer;if(!t)return;const e=elapsed(),v=+d.tadj;t.acc=Math.max(0,t.acc+Math.max(v,-e));if(t.goal&&elapsed()<t.goal)t.goalDone=false;saveSet();tick();if(!t.run)rtv();return toast((v>0?'+':'−')+Math.abs(v/60)+' хв')}
   if('room' in d)return roomView();
   if('stickers' in d)return stickersView();
   if('box' in d)return openBox();
@@ -1421,7 +1453,12 @@ document.addEventListener('click',e=>{
     case'tStop':return timerStop();
     case'dSave':return timerSave();
     case'dDiscard':S.set.timer=null;saveSet();closeDlg();toast('Сесію не збережено');return closeOv();
-    case'tSaveN':{const b=S.books[ovState.id],tx=$('tNote').value.trim();if(!tx)return;b.notes=b.notes||[];b.notes.push({id:uid(),text:tx,page:$('tPg').value,quote:$('tQ').checked,at:Date.now()});touch(b);$('tNote').value='';$('tPg').value='';$('tQ').checked=false;return toast('Нотатку збережено')}
+    case'tSaveN':{const b=S.books[ovState.id],tx=$('tNote').value.trim();if(!tx)return toast('Напишіть кілька слів');b.notes=b.notes||[];b.notes.push({id:uid(),text:tx,page:$('tPg').value,quote:tAdd==='quote',at:Date.now()});touch(b);toast(tAdd==='quote'?'Цитату збережено':'Нотатку збережено');return rtv('dN')}
+    case'tSaveC':{const b=S.books[ovState.id],n=$('tHN').value.trim();if(!n)return toast('Введіть ім’я героя');b.chars=b.chars||[];b.chars.push({id:uid(),name:n,note:$('tHD').value.trim()});touch(b);toast('Героя додано');return rtv('dC')}
+    case'tSaveW':{const b=S.books[ovState.id],w=$('tWW').value.trim();if(!w)return toast('Введіть слово');b.words=b.words||[];b.words.push({id:uid(),w,m:$('tWM').value.trim()});touch(b);toast('Слово додано');return rtv('dW')}
+    case'gSet':{const m=Math.max(1,Math.min(600,+$('gMin').value||0));closeDlg();return setGoal(m*60)}
+    case'gMore':{const t=S.set.timer;if(t){t.goal=Math.round(elapsed())+600;t.goalDone=false;t.at=Date.now();t.run=true;saveSet()}closeDlg();return timerView(ovState.id)}
+    case'gEnd':closeDlg();return timerStop();
     case'nSave':{const b=S.books[ovState.id],tx=$('nT').value.trim();if(!tx)return;b.notes=b.notes||[];b.notes.push({id:uid(),text:tx,page:$('nP').value,quote:$('nQ').checked,at:Date.now()});touch(b);closeDlg();return bookView(b.id)}
     case'mSave':{const b=S.books[ovState.id],dt=pd($('mD').value)||new Date(),[hh,mi]=($('mT').value||'20:00').split(':').map(Number),min=Math.max(1,+$('mM').value||1);dt.setHours(hh||0,mi||0);const from=+$('mF').value||0,to=Math.max(from,+$('mTo').value||0);b.sessions=b.sessions||[];b.sessions.push({id:uid(),end:+dt+min*6e4,sec:min*60,from,to});if(to>(b.cur||0))b.cur=b.pages?Math.min(b.pages,to):to;if(!b.start||$('mD').value<b.start)b.start=$('mD').value;touch(b);closeDlg();return bookView(b.id)}
     case'sSave':S.set.name=$('sN').value.trim();for(const[k,i]of[['goalY','sY'],['goalM','sM'],['goalW','sW'],['daily','sD']])S.set[k]=Math.max(1,+$(i).value||1);S.set.theme=$('sTh').value;S.set.catName=$('sCat').value.trim()||'Буся';S.set.freeze=$('sFz').checked;applyTheme();saveSet();closeDlg();toast('Збережено');return render();
